@@ -560,8 +560,22 @@ async def create_payment_order(payment: PaymentCreate, user: dict = Depends(get_
     if existing:
         raise HTTPException(status_code=400, detail="Already enrolled in this course")
     
+    # DEMO MODE: If Razorpay not configured, allow free enrollment
     if not razorpay_client:
-        raise HTTPException(status_code=500, detail="Payment gateway not configured")
+        # Create free enrollment directly
+        enrollment_doc = {
+            "enrollment_id": f"enroll_{uuid.uuid4().hex[:12]}",
+            "user_id": user["user_id"],
+            "course_id": payment.course_id,
+            "payment_id": "demo_free_enrollment",
+            "progress": 0,
+            "completed_lessons": [],
+            "is_completed": False,
+            "enrolled_at": datetime.now(timezone.utc).isoformat(),
+            "completed_at": None
+        }
+        await db.enrollments.insert_one(enrollment_doc)
+        return {"demo_mode": True, "enrollment_id": enrollment_doc["enrollment_id"], "message": "Free enrollment (demo mode)"}
     
     # Create Razorpay order
     amount_paise = int(course["price"] * 100)

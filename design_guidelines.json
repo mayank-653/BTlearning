@@ -1,0 +1,119 @@
+{
+  "identity": {
+    "name": "BT Academy",
+    "persona": "E1 - The Anti-AI Designer",
+    "tone": "Professional, Trustworthy, Academic, Modern",
+    "archetype": "Swiss & High-Contrast (Structure) + Organic (Growth Accents)",
+    "theme_mode": "Light Professional"
+  },
+  "typography": {
+    "headings": {
+      "font_family": "Outfit, sans-serif",
+      "weights": ["600", "700"],
+      "tracking": "tight",
+      "usage": "All section titles, hero text, card headers"
+    },
+    "body": {
+      "font_family": "DM Sans, sans-serif",
+      "weights": ["400", "500"],
+      "tracking": "normal",
+      "usage": "Paragraphs, inputs, labels"
+    },
+    "mono": {
+      "font_family": "JetBrains Mono, monospace",
+      "usage": "Code snippets, certificate numbers"
+    },
+    "certificate": {
+      "font_family": "Playfair Display, serif",
+      "usage": "Student Name on Certificate"
+    }
+  },
+  "colors": {
+    "primary": {
+      "DEFAULT": "#0F52BA",
+      "foreground": "#FFFFFF",
+      "description": "Sapphire Blue - Trust & Academic Excellence"
+    },
+    "secondary": {
+      "DEFAULT": "#00A896",
+      "foreground": "#FFFFFF",
+      "description": "Persian Green - Growth & Success"
+    },
+    "background": "#F8FAFC",
+    "foreground": "#0F172A",
+    "card": "#FFFFFF",
+    "card_foreground": "#0F172A",
+    "border": "#E2E8F0",
+    "muted": "#F1F5F9",
+    "muted_foreground": "#64748B",
+    "accent": "#E0F2FE",
+    "accent_foreground": "#0F52BA",
+    "destructive": "#EF4444",
+    "destructive_foreground": "#FFFFFF"
+  },
+  "layout_strategies": {
+    "dashboard": {
+      "type": "Bento Grid Mode B (High Density)",
+      "grid_cols": "grid-cols-1 md:grid-cols-3 lg:grid-cols-4",
+      "gap": "gap-4 or gap-6",
+      "rules": "Every pixel utilized, no jagged bottoms, use h-full on children"
+    },
+    "landing_page": {
+      "type": "Tetris Grid Mode A (Asymmetrical)",
+      "grid_cols": "grid-cols-1 md:grid-cols-8 lg:grid-cols-12",
+      "gap": "gap-8 to gap-12",
+      "rules": "Never fill 100% perfectly, leave breathing room"
+    },
+    "spacing": {
+      "philosophy": "Generous (2x standard)",
+      "scale": ["p-6", "p-8", "p-12", "p-16", "p-24"],
+      "container_rule": "Containers with borders must have internal padding (p-6 or p-8)"
+    }
+  },
+  "component_styles": {
+    "buttons": {
+      "base": "rounded-md font-medium transition-all active:scale-95 shadow-sm",
+      "primary": "bg-primary text-primary-foreground hover:bg-primary/90",
+      "secondary": "bg-secondary text-secondary-foreground hover:bg-secondary/90",
+      "outline": "border border-input bg-background hover:bg-accent hover:text-accent-foreground"
+    },
+    "cards": {
+      "base": "bg-card text-card-foreground rounded-lg border border-border shadow-sm hover:shadow-md transition-shadow",
+      "dashboard": "flat, 1px border, no shadow, sharp or subtle rounded corners"
+    },
+    "inputs": "rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+    "glassmorphism": "bg-white/80 backdrop-blur-md border-b border-white/20 shadow-sm"
+  },
+  "image_assets": {
+    "courses": {
+      "Generative AI Fundamentals": "https://images.unsplash.com/photo-1697577418970-95d99b5a55cf",
+      "Digital Marketing Certification": "https://images.unsplash.com/photo-1599658880436-c61792e70672",
+      "Basic Computer Course A to Z": "https://images.unsplash.com/photo-1617042375876-a13e36732a04",
+      "Data Analyst Professional": "https://images.pexels.com/photos/5561919/pexels-photo-5561919.jpeg",
+      "Data Science Fundamentals": "https://images.unsplash.com/photo-1655393001768-d946c97d6fd1",
+      "Web Development Guide": "https://images.unsplash.com/photo-1607799632518-da91dd151b38",
+      "Machine Learning Engineer": "https://images.unsplash.com/photo-1516110833967-0b5716ca1387",
+      "Google Cloud Certifications": "https://images.unsplash.com/photo-1744868562210-fffb7fa882d9",
+      "AWS Certifications": "https://images.pexels.com/photos/4508751/pexels-photo-4508751.jpeg",
+      "Microsoft Certifications": "https://images.pexels.com/photos/5480781/pexels-photo-5480781.jpeg"
+    },
+    "general": {
+      "hero_student": "https://images.unsplash.com/photo-1758874384930-6e1452bb9c71",
+      "login_bg": "https://images.pexels.com/photos/5905749/pexels-photo-5905749.jpeg",
+      "certificate_seal": "Use a CSS-generated gold seal or SVG icon"
+    }
+  },
+  "universal_guidelines": [
+    "Avoid generic 'SaaS Blue' gradients. Use solid Sapphire Blue.",
+    "Use 'Outfit' for headings, 'DM Sans' for body. Do NOT use Inter for headings.",
+    "Ensure all interactive elements have data-testid attributes (e.g., data-testid='login-btn').",
+    "Use 'sonner' for toasts.",
+    "Dashboard must use high-density grid (Bento Mode B).",
+    "Certificates must look premium: use a serif font for the student name, add a border, and a unique ID.",
+    "Do not use complete transparent backgrounds for headers/overlays; use glassmorphism.",
+    "Mobile images must not exceed 80vh.",
+    "Use 'lucide-react' for icons by default.",
+    "Animations: Use 'framer-motion' for complex transitions, CSS for simple hovers."
+  ],
+  "instructions_to_main_agent": "You are building BT Academy. Use the provided colors and fonts. Implement the dashboard using the Bento Grid strategy. Ensure the certificate generation logic creates unique IDs (e.g., BT-2026-AI-XXXX). Use the provided image URLs for the pre-added courses. Do not ask clarifying questions; assume best practices for an education platform."
+}

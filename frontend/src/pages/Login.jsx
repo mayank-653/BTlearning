@@ -33,11 +33,13 @@ export default function Login({ auth }) {
       const response = await axios.post(`${API}/auth/login`, loginForm, { withCredentials: true });
       auth.login(response.data.user, response.data.token);
       toast.success("Login successful!");
-      navigate('/dashboard');
+      setTimeout(() => {
+        navigate('/dashboard', { replace: true });
+      }, 100);
     } catch (error) {
       toast.error(error.response?.data?.detail || "Login failed. Please try again.");
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const handleSignup = async (e) => {
@@ -64,11 +66,13 @@ export default function Login({ auth }) {
       
       auth.login(response.data.user, response.data.token);
       toast.success("Account created successfully!");
-      navigate('/dashboard');
+      setTimeout(() => {
+        navigate('/dashboard', { replace: true });
+      }, 100);
     } catch (error) {
       toast.error(error.response?.data?.detail || "Registration failed. Please try again.");
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const handleGoogleLogin = () => {

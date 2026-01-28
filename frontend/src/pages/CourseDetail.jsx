@@ -75,6 +75,14 @@ export default function CourseDetail({ auth }) {
         course_id: courseId
       }, { headers: { Authorization: `Bearer ${token}` } });
 
+      // Check if demo mode (free enrollment)
+      if (orderRes.data.demo_mode) {
+        toast.success("Enrolled successfully! (Demo Mode - Free)");
+        navigate(`/learn/${courseId}`);
+        setPaymentLoading(false);
+        return;
+      }
+
       const { order_id, amount, currency, key_id } = orderRes.data;
 
       // Load Razorpay

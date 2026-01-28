@@ -1,0 +1,123 @@
+{
+  "summary": {
+    "total_tests": 16,
+    "passed_tests": 15,
+    "failed_tests": 1,
+    "success_rate": 93.75
+  },
+  "detailed_results": [
+    {
+      "test_name": "Initialize Admin User",
+      "success": true,
+      "endpoint": "admin/init",
+      "details": "Status: 200, Expected: 200",
+      "timestamp": "2026-01-28T11:56:36.002034"
+    },
+    {
+      "test_name": "Admin Login",
+      "success": true,
+      "endpoint": "auth/login",
+      "details": "Status: 200, Expected: 200",
+      "timestamp": "2026-01-28T11:56:36.265316"
+    },
+    {
+      "test_name": "Student Registration",
+      "success": true,
+      "endpoint": "auth/register",
+      "details": "Status: 200, Expected: 200",
+      "timestamp": "2026-01-28T11:56:36.528521"
+    },
+    {
+      "test_name": "Student Login",
+      "success": false,
+      "endpoint": "auth/login",
+      "details": "Status: 401, Expected: 200, Response: {'detail': 'Invalid credentials'}",
+      "timestamp": "2026-01-28T11:56:36.565740"
+    },
+    {
+      "test_name": "Student Login (using registered token)",
+      "success": true,
+      "endpoint": "",
+      "details": "Using token from registration",
+      "timestamp": "2026-01-28T11:56:36.566391"
+    },
+    {
+      "test_name": "Seed Initial Courses",
+      "success": true,
+      "endpoint": "admin/seed-courses",
+      "details": "Status: 200, Expected: 200",
+      "timestamp": "2026-01-28T11:56:36.653976"
+    },
+    {
+      "test_name": "Get All Courses (Public)",
+      "success": true,
+      "endpoint": "courses",
+      "details": "Status: 200, Expected: 200",
+      "timestamp": "2026-01-28T11:56:36.724352"
+    },
+    {
+      "test_name": "Courses Data Validation",
+      "success": true,
+      "endpoint": "",
+      "details": "Found 10 courses",
+      "timestamp": "2026-01-28T11:56:36.725049"
+    },
+    {
+      "test_name": "Get Categories",
+      "success": true,
+      "endpoint": "categories",
+      "details": "Status: 200, Expected: 200",
+      "timestamp": "2026-01-28T11:56:36.763639"
+    },
+    {
+      "test_name": "Get Admin Analytics",
+      "success": true,
+      "endpoint": "admin/analytics",
+      "details": "Status: 200, Expected: 200",
+      "timestamp": "2026-01-28T11:56:36.808659"
+    },
+    {
+      "test_name": "Analytics Data Structure",
+      "success": true,
+      "endpoint": "",
+      "details": "Fields present: ['total_students', 'total_courses', 'total_enrollments', 'total_certificates', 'total_revenue', 'course_stats', 'recent_enrollments']",
+      "timestamp": "2026-01-28T11:56:36.809313"
+    },
+    {
+      "test_name": "Get All Courses (Admin)",
+      "success": true,
+      "endpoint": "admin/courses",
+      "details": "Status: 200, Expected: 200",
+      "timestamp": "2026-01-28T11:56:36.851885"
+    },
+    {
+      "test_name": "Get All Students (Admin)",
+      "success": true,
+      "endpoint": "admin/students",
+      "details": "Status: 200, Expected: 200",
+      "timestamp": "2026-01-28T11:56:36.893155"
+    },
+    {
+      "test_name": "Get All Certificates (Admin)",
+      "success": true,
+      "endpoint": "admin/certificates",
+      "details": "Status: 200, Expected: 200",
+      "timestamp": "2026-01-28T11:56:36.934075"
+    },
+    {
+      "test_name": "Verify Certificate (Invalid)",
+      "success": true,
+      "endpoint": "certificates/verify/BT-2024-AI-123456",
+      "details": "Status: 404, Expected: 404",
+      "timestamp": "2026-01-28T11:56:36.969431"
+    },
+    {
+      "test_name": "Get Current User Info",
+      "success": true,
+      "endpoint": "auth/me",
+      "details": "Status: 200, Expected: 200",
+      "timestamp": "2026-01-28T11:56:37.008582"
+    }
+  ],
+  "timestamp": "2026-01-28T11:56:37.009486"
+}

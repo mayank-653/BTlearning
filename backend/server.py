@@ -1,15 +1,22 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, Response
+from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from pydantic import BaseModel, Field, ConfigDict, EmailStr
+from typing import List, Optional
 import uuid
-from datetime import datetime, timezone
-
+from datetime import datetime, timezone, timedelta
+import bcrypt
+import jwt
+import razorpay
+import hmac
+import hashlib
+import random
+import string
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -19,63 +26,23 @@ mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
-app = FastAPI()
+# Razorpay client
+RAZORPAY_KEY_ID = os.environ.get('RAZORPAY_KEY_ID', '')
+RAZORPAY_KEY_SECRET = os.environ.get('RAZORPAY_KEY_SECRET', '')
+razorpay_client = None
+if RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET:
+    razorpay_client = razorpay.Client(auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET))
+
+# JWT Secret
+JWT_SECRET = os.environ.get('JWT_SECRET', 'bt-academy-secret-key-2024')
+JWT_ALGORITHM = "HS256"
+JWT_EXPIRATION_HOURS = 24 * 7  # 7 days
+
+# Create the main app
+app = FastAPI(title="BT Academy API")
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
-
-
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-
-class StatusCheckCreate(BaseModel):
-    client_name: str
-
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
-
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
-
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
-
-# Include the router in the main app
-app.include_router(api_router)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 # Configure logging
 logging.basicConfig(
@@ -83,6 +50,1049 @@ logging.basicConfig(
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger(__name__)
+
+# ===================== MODELS =====================
+
+class UserCreate(BaseModel):
+    name: str
+    email: EmailStr
+    password: str
+
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str
+
+class UserResponse(BaseModel):
+    user_id: str
+    name: str
+    email: str
+    role: str
+    picture: Optional[str] = None
+    created_at: datetime
+
+class LessonCreate(BaseModel):
+    title: str
+    description: str
+    video_type: str  # 'upload' or 'embed'
+    video_url: str
+    duration_minutes: int = 0
+    order: int = 0
+
+class LessonResponse(BaseModel):
+    lesson_id: str
+    title: str
+    description: str
+    video_type: str
+    video_url: str
+    duration_minutes: int
+    order: int
+
+class CourseCreate(BaseModel):
+    title: str
+    description: str
+    short_description: str
+    price: float
+    currency: str = "INR"
+    image_url: str
+    category: str
+    difficulty: str = "Beginner"
+    duration_hours: int = 0
+    is_published: bool = True
+    lessons: List[LessonCreate] = []
+
+class CourseUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    short_description: Optional[str] = None
+    price: Optional[float] = None
+    image_url: Optional[str] = None
+    category: Optional[str] = None
+    difficulty: Optional[str] = None
+    duration_hours: Optional[int] = None
+    is_published: Optional[bool] = None
+
+class CourseResponse(BaseModel):
+    course_id: str
+    title: str
+    description: str
+    short_description: str
+    price: float
+    currency: str
+    image_url: str
+    category: str
+    difficulty: str
+    duration_hours: int
+    is_published: bool
+    lessons: List[LessonResponse] = []
+    created_at: datetime
+    total_lessons: int = 0
+    total_enrolled: int = 0
+
+class EnrollmentResponse(BaseModel):
+    enrollment_id: str
+    user_id: str
+    course_id: str
+    payment_id: str
+    progress: float
+    completed_lessons: List[str]
+    is_completed: bool
+    enrolled_at: datetime
+    completed_at: Optional[datetime] = None
+
+class PaymentCreate(BaseModel):
+    course_id: str
+
+class PaymentVerify(BaseModel):
+    razorpay_order_id: str
+    razorpay_payment_id: str
+    razorpay_signature: str
+    course_id: str
+
+class ProgressUpdate(BaseModel):
+    lesson_id: str
+
+class CertificateResponse(BaseModel):
+    certificate_id: str
+    certificate_number: str
+    user_id: str
+    user_name: str
+    course_id: str
+    course_title: str
+    completion_date: datetime
+    issued_at: datetime
+
+class PasswordReset(BaseModel):
+    email: EmailStr
+    new_password: str
+
+# ===================== HELPER FUNCTIONS =====================
+
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+
+def verify_password(password: str, hashed: str) -> bool:
+    return bcrypt.checkpw(password.encode('utf-8'), hashed.encode('utf-8'))
+
+def create_jwt_token(user_id: str, email: str, role: str) -> str:
+    expiry = datetime.now(timezone.utc) + timedelta(hours=JWT_EXPIRATION_HOURS)
+    payload = {
+        "user_id": user_id,
+        "email": email,
+        "role": role,
+        "exp": expiry
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+def decode_jwt_token(token: str) -> dict:
+    try:
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        return payload
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token expired")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+async def get_current_user(request: Request) -> dict:
+    # Check cookie first
+    session_token = request.cookies.get("session_token")
+    if session_token:
+        session = await db.user_sessions.find_one({"session_token": session_token}, {"_id": 0})
+        if session:
+            expires_at = session.get("expires_at")
+            if isinstance(expires_at, str):
+                expires_at = datetime.fromisoformat(expires_at)
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            if expires_at > datetime.now(timezone.utc):
+                user = await db.users.find_one({"user_id": session["user_id"]}, {"_id": 0})
+                if user:
+                    return user
+    
+    # Check Authorization header
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer "):
+        token = auth_header[7:]
+        try:
+            payload = decode_jwt_token(token)
+            user = await db.users.find_one({"user_id": payload["user_id"]}, {"_id": 0})
+            if user:
+                return user
+        except:
+            pass
+    
+    raise HTTPException(status_code=401, detail="Not authenticated")
+
+async def get_admin_user(request: Request) -> dict:
+    user = await get_current_user(request)
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return user
+
+def generate_certificate_number(course_title: str) -> str:
+    year = datetime.now().year
+    # Create course code from title
+    words = course_title.split()[:2]
+    code = ''.join([w[0].upper() for w in words if w])
+    if not code:
+        code = "BT"
+    # Random 6-digit number
+    random_num = ''.join(random.choices(string.digits, k=6))
+    return f"BT-{year}-{code}-{random_num}"
+
+# ===================== AUTH ROUTES =====================
+
+@api_router.post("/auth/register", response_model=dict)
+async def register(user: UserCreate):
+    existing = await db.users.find_one({"email": user.email}, {"_id": 0})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    user_id = f"user_{uuid.uuid4().hex[:12]}"
+    user_doc = {
+        "user_id": user_id,
+        "name": user.name,
+        "email": user.email,
+        "password": hash_password(user.password),
+        "role": "student",
+        "picture": None,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.users.insert_one(user_doc)
+    
+    token = create_jwt_token(user_id, user.email, "student")
+    user_doc.pop("password")
+    user_doc.pop("_id", None)
+    
+    return {"token": token, "user": user_doc}
+
+@api_router.post("/auth/login", response_model=dict)
+async def login(user: UserLogin, response: Response):
+    db_user = await db.users.find_one({"email": user.email}, {"_id": 0})
+    if not db_user:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    
+    if not verify_password(user.password, db_user["password"]):
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    
+    token = create_jwt_token(db_user["user_id"], db_user["email"], db_user["role"])
+    
+    # Create session
+    session_token = f"session_{uuid.uuid4().hex}"
+    session_doc = {
+        "user_id": db_user["user_id"],
+        "session_token": session_token,
+        "expires_at": (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(),
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.user_sessions.insert_one(session_doc)
+    
+    # Set cookie
+    response.set_cookie(
+        key="session_token",
+        value=session_token,
+        httponly=True,
+        secure=True,
+        samesite="none",
+        path="/",
+        max_age=7 * 24 * 60 * 60
+    )
+    
+    db_user.pop("password")
+    return {"token": token, "user": db_user}
+
+@api_router.get("/auth/me")
+async def get_me(request: Request):
+    user = await get_current_user(request)
+    user.pop("password", None)
+    return user
+
+@api_router.post("/auth/logout")
+async def logout(request: Request, response: Response):
+    session_token = request.cookies.get("session_token")
+    if session_token:
+        await db.user_sessions.delete_one({"session_token": session_token})
+    response.delete_cookie(key="session_token", path="/")
+    return {"message": "Logged out successfully"}
+
+@api_router.post("/auth/session")
+async def handle_session(request: Request, response: Response):
+    """Handle Google OAuth session from Emergent Auth"""
+    body = await request.json()
+    session_id = body.get("session_id")
+    
+    if not session_id:
+        raise HTTPException(status_code=400, detail="Session ID required")
+    
+    import requests
+    try:
+        auth_response = requests.get(
+            "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data",
+            headers={"X-Session-ID": session_id}
+        )
+        if auth_response.status_code != 200:
+            raise HTTPException(status_code=401, detail="Invalid session")
+        
+        auth_data = auth_response.json()
+        email = auth_data.get("email")
+        name = auth_data.get("name")
+        picture = auth_data.get("picture")
+        
+        # Check if user exists
+        existing_user = await db.users.find_one({"email": email}, {"_id": 0})
+        
+        if existing_user:
+            user_id = existing_user["user_id"]
+            # Update user info
+            await db.users.update_one(
+                {"user_id": user_id},
+                {"$set": {"name": name, "picture": picture}}
+            )
+        else:
+            # Create new user
+            user_id = f"user_{uuid.uuid4().hex[:12]}"
+            user_doc = {
+                "user_id": user_id,
+                "name": name,
+                "email": email,
+                "password": "",
+                "role": "student",
+                "picture": picture,
+                "created_at": datetime.now(timezone.utc).isoformat()
+            }
+            await db.users.insert_one(user_doc)
+        
+        # Create session
+        session_token = f"session_{uuid.uuid4().hex}"
+        session_doc = {
+            "user_id": user_id,
+            "session_token": session_token,
+            "expires_at": (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(),
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        await db.user_sessions.insert_one(session_doc)
+        
+        # Set cookie
+        response.set_cookie(
+            key="session_token",
+            value=session_token,
+            httponly=True,
+            secure=True,
+            samesite="none",
+            path="/",
+            max_age=7 * 24 * 60 * 60
+        )
+        
+        user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+        user.pop("password", None)
+        
+        token = create_jwt_token(user_id, email, user.get("role", "student"))
+        
+        return {"token": token, "user": user}
+    except Exception as e:
+        logger.error(f"Session handling error: {e}")
+        raise HTTPException(status_code=500, detail="Session processing failed")
+
+@api_router.post("/auth/reset-password")
+async def reset_password(data: PasswordReset):
+    user = await db.users.find_one({"email": data.email}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    await db.users.update_one(
+        {"email": data.email},
+        {"$set": {"password": hash_password(data.new_password)}}
+    )
+    return {"message": "Password reset successfully"}
+
+# ===================== COURSE ROUTES =====================
+
+@api_router.get("/courses", response_model=List[dict])
+async def get_courses(category: Optional[str] = None, search: Optional[str] = None):
+    query = {"is_published": True}
+    if category and category != "all":
+        query["category"] = category
+    
+    courses = await db.courses.find(query, {"_id": 0}).to_list(100)
+    
+    if search:
+        search_lower = search.lower()
+        courses = [c for c in courses if search_lower in c["title"].lower() or search_lower in c.get("description", "").lower()]
+    
+    # Get enrollment counts
+    for course in courses:
+        count = await db.enrollments.count_documents({"course_id": course["course_id"]})
+        course["total_enrolled"] = count
+        course["total_lessons"] = len(course.get("lessons", []))
+    
+    return courses
+
+@api_router.get("/courses/{course_id}")
+async def get_course(course_id: str):
+    course = await db.courses.find_one({"course_id": course_id}, {"_id": 0})
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+    
+    count = await db.enrollments.count_documents({"course_id": course_id})
+    course["total_enrolled"] = count
+    course["total_lessons"] = len(course.get("lessons", []))
+    return course
+
+@api_router.get("/categories")
+async def get_categories():
+    courses = await db.courses.find({"is_published": True}, {"category": 1, "_id": 0}).to_list(100)
+    categories = list(set([c["category"] for c in courses if c.get("category")]))
+    return categories
+
+# ===================== ADMIN COURSE ROUTES =====================
+
+@api_router.post("/admin/courses", response_model=dict)
+async def create_course(course: CourseCreate, admin: dict = Depends(get_admin_user)):
+    course_id = f"course_{uuid.uuid4().hex[:12]}"
+    
+    lessons = []
+    for idx, lesson in enumerate(course.lessons):
+        lessons.append({
+            "lesson_id": f"lesson_{uuid.uuid4().hex[:8]}",
+            "title": lesson.title,
+            "description": lesson.description,
+            "video_type": lesson.video_type,
+            "video_url": lesson.video_url,
+            "duration_minutes": lesson.duration_minutes,
+            "order": idx
+        })
+    
+    course_doc = {
+        "course_id": course_id,
+        "title": course.title,
+        "description": course.description,
+        "short_description": course.short_description,
+        "price": course.price,
+        "currency": course.currency,
+        "image_url": course.image_url,
+        "category": course.category,
+        "difficulty": course.difficulty,
+        "duration_hours": course.duration_hours,
+        "is_published": course.is_published,
+        "lessons": lessons,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_by": admin["user_id"]
+    }
+    
+    await db.courses.insert_one(course_doc)
+    course_doc.pop("_id", None)
+    return course_doc
+
+@api_router.put("/admin/courses/{course_id}")
+async def update_course(course_id: str, course: CourseUpdate, admin: dict = Depends(get_admin_user)):
+    update_data = {k: v for k, v in course.model_dump().items() if v is not None}
+    if not update_data:
+        raise HTTPException(status_code=400, detail="No data to update")
+    
+    result = await db.courses.update_one({"course_id": course_id}, {"$set": update_data})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Course not found")
+    
+    updated = await db.courses.find_one({"course_id": course_id}, {"_id": 0})
+    return updated
+
+@api_router.delete("/admin/courses/{course_id}")
+async def delete_course(course_id: str, admin: dict = Depends(get_admin_user)):
+    result = await db.courses.delete_one({"course_id": course_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Course not found")
+    return {"message": "Course deleted"}
+
+@api_router.post("/admin/courses/{course_id}/lessons")
+async def add_lesson(course_id: str, lesson: LessonCreate, admin: dict = Depends(get_admin_user)):
+    course = await db.courses.find_one({"course_id": course_id}, {"_id": 0})
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+    
+    lesson_doc = {
+        "lesson_id": f"lesson_{uuid.uuid4().hex[:8]}",
+        "title": lesson.title,
+        "description": lesson.description,
+        "video_type": lesson.video_type,
+        "video_url": lesson.video_url,
+        "duration_minutes": lesson.duration_minutes,
+        "order": len(course.get("lessons", []))
+    }
+    
+    await db.courses.update_one(
+        {"course_id": course_id},
+        {"$push": {"lessons": lesson_doc}}
+    )
+    
+    return lesson_doc
+
+@api_router.delete("/admin/courses/{course_id}/lessons/{lesson_id}")
+async def delete_lesson(course_id: str, lesson_id: str, admin: dict = Depends(get_admin_user)):
+    result = await db.courses.update_one(
+        {"course_id": course_id},
+        {"$pull": {"lessons": {"lesson_id": lesson_id}}}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Course not found")
+    return {"message": "Lesson deleted"}
+
+@api_router.get("/admin/courses")
+async def get_all_courses_admin(admin: dict = Depends(get_admin_user)):
+    courses = await db.courses.find({}, {"_id": 0}).to_list(100)
+    for course in courses:
+        count = await db.enrollments.count_documents({"course_id": course["course_id"]})
+        course["total_enrolled"] = count
+        course["total_lessons"] = len(course.get("lessons", []))
+    return courses
+
+# ===================== PAYMENT ROUTES =====================
+
+@api_router.post("/payments/create-order")
+async def create_payment_order(payment: PaymentCreate, user: dict = Depends(get_current_user)):
+    course = await db.courses.find_one({"course_id": payment.course_id}, {"_id": 0})
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+    
+    # Check if already enrolled
+    existing = await db.enrollments.find_one({
+        "user_id": user["user_id"],
+        "course_id": payment.course_id
+    }, {"_id": 0})
+    if existing:
+        raise HTTPException(status_code=400, detail="Already enrolled in this course")
+    
+    if not razorpay_client:
+        raise HTTPException(status_code=500, detail="Payment gateway not configured")
+    
+    # Create Razorpay order
+    amount_paise = int(course["price"] * 100)
+    order_data = {
+        "amount": amount_paise,
+        "currency": course.get("currency", "INR"),
+        "payment_capture": 1,
+        "notes": {
+            "course_id": payment.course_id,
+            "user_id": user["user_id"]
+        }
+    }
+    
+    try:
+        order = razorpay_client.order.create(data=order_data)
+        
+        # Store payment record
+        payment_doc = {
+            "payment_id": f"pay_{uuid.uuid4().hex[:12]}",
+            "razorpay_order_id": order["id"],
+            "user_id": user["user_id"],
+            "course_id": payment.course_id,
+            "amount": course["price"],
+            "currency": course.get("currency", "INR"),
+            "status": "created",
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        await db.payments.insert_one(payment_doc)
+        
+        return {
+            "order_id": order["id"],
+            "amount": amount_paise,
+            "currency": course.get("currency", "INR"),
+            "key_id": RAZORPAY_KEY_ID
+        }
+    except Exception as e:
+        logger.error(f"Razorpay order creation failed: {e}")
+        raise HTTPException(status_code=500, detail="Payment order creation failed")
+
+@api_router.post("/payments/verify")
+async def verify_payment(verify: PaymentVerify, user: dict = Depends(get_current_user)):
+    if not razorpay_client:
+        raise HTTPException(status_code=500, detail="Payment gateway not configured")
+    
+    # Verify signature
+    try:
+        signature_payload = f"{verify.razorpay_order_id}|{verify.razorpay_payment_id}"
+        expected_signature = hmac.new(
+            RAZORPAY_KEY_SECRET.encode('utf-8'),
+            signature_payload.encode('utf-8'),
+            hashlib.sha256
+        ).hexdigest()
+        
+        if expected_signature != verify.razorpay_signature:
+            raise HTTPException(status_code=400, detail="Invalid payment signature")
+    except Exception as e:
+        logger.error(f"Signature verification failed: {e}")
+        raise HTTPException(status_code=400, detail="Payment verification failed")
+    
+    # Update payment record
+    await db.payments.update_one(
+        {"razorpay_order_id": verify.razorpay_order_id},
+        {"$set": {
+            "razorpay_payment_id": verify.razorpay_payment_id,
+            "razorpay_signature": verify.razorpay_signature,
+            "status": "completed",
+            "completed_at": datetime.now(timezone.utc).isoformat()
+        }}
+    )
+    
+    # Create enrollment
+    enrollment_doc = {
+        "enrollment_id": f"enroll_{uuid.uuid4().hex[:12]}",
+        "user_id": user["user_id"],
+        "course_id": verify.course_id,
+        "payment_id": verify.razorpay_payment_id,
+        "progress": 0,
+        "completed_lessons": [],
+        "is_completed": False,
+        "enrolled_at": datetime.now(timezone.utc).isoformat(),
+        "completed_at": None
+    }
+    await db.enrollments.insert_one(enrollment_doc)
+    
+    return {"message": "Payment verified and enrolled successfully", "enrollment_id": enrollment_doc["enrollment_id"]}
+
+# ===================== ENROLLMENT ROUTES =====================
+
+@api_router.get("/enrollments")
+async def get_my_enrollments(user: dict = Depends(get_current_user)):
+    enrollments = await db.enrollments.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(100)
+    
+    # Get course details for each enrollment
+    for enrollment in enrollments:
+        course = await db.courses.find_one({"course_id": enrollment["course_id"]}, {"_id": 0})
+        if course:
+            enrollment["course"] = course
+    
+    return enrollments
+
+@api_router.get("/enrollments/{course_id}")
+async def get_enrollment(course_id: str, user: dict = Depends(get_current_user)):
+    enrollment = await db.enrollments.find_one({
+        "user_id": user["user_id"],
+        "course_id": course_id
+    }, {"_id": 0})
+    
+    if not enrollment:
+        raise HTTPException(status_code=404, detail="Enrollment not found")
+    
+    course = await db.courses.find_one({"course_id": course_id}, {"_id": 0})
+    if course:
+        enrollment["course"] = course
+    
+    return enrollment
+
+@api_router.post("/enrollments/{course_id}/progress")
+async def update_progress(course_id: str, progress: ProgressUpdate, user: dict = Depends(get_current_user)):
+    enrollment = await db.enrollments.find_one({
+        "user_id": user["user_id"],
+        "course_id": course_id
+    }, {"_id": 0})
+    
+    if not enrollment:
+        raise HTTPException(status_code=404, detail="Enrollment not found")
+    
+    course = await db.courses.find_one({"course_id": course_id}, {"_id": 0})
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+    
+    completed_lessons = enrollment.get("completed_lessons", [])
+    if progress.lesson_id not in completed_lessons:
+        completed_lessons.append(progress.lesson_id)
+    
+    total_lessons = len(course.get("lessons", []))
+    progress_pct = (len(completed_lessons) / total_lessons * 100) if total_lessons > 0 else 0
+    is_completed = progress_pct >= 100
+    
+    update_data = {
+        "completed_lessons": completed_lessons,
+        "progress": progress_pct,
+        "is_completed": is_completed
+    }
+    
+    if is_completed and not enrollment.get("completed_at"):
+        update_data["completed_at"] = datetime.now(timezone.utc).isoformat()
+        # Generate certificate
+        await generate_certificate(user["user_id"], course_id)
+    
+    await db.enrollments.update_one(
+        {"enrollment_id": enrollment["enrollment_id"]},
+        {"$set": update_data}
+    )
+    
+    return {
+        "progress": progress_pct,
+        "completed_lessons": completed_lessons,
+        "is_completed": is_completed
+    }
+
+# ===================== CERTIFICATE ROUTES =====================
+
+async def generate_certificate(user_id: str, course_id: str):
+    # Check if certificate already exists
+    existing = await db.certificates.find_one({
+        "user_id": user_id,
+        "course_id": course_id
+    }, {"_id": 0})
+    if existing:
+        return existing
+    
+    user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    course = await db.courses.find_one({"course_id": course_id}, {"_id": 0})
+    
+    if not user or not course:
+        return None
+    
+    certificate_number = generate_certificate_number(course["title"])
+    
+    # Ensure unique certificate number
+    while await db.certificates.find_one({"certificate_number": certificate_number}):
+        certificate_number = generate_certificate_number(course["title"])
+    
+    certificate_doc = {
+        "certificate_id": f"cert_{uuid.uuid4().hex[:12]}",
+        "certificate_number": certificate_number,
+        "user_id": user_id,
+        "user_name": user["name"],
+        "user_email": user["email"],
+        "course_id": course_id,
+        "course_title": course["title"],
+        "completion_date": datetime.now(timezone.utc).isoformat(),
+        "issued_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    await db.certificates.insert_one(certificate_doc)
+    certificate_doc.pop("_id", None)
+    return certificate_doc
+
+@api_router.get("/certificates")
+async def get_my_certificates(user: dict = Depends(get_current_user)):
+    certificates = await db.certificates.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(100)
+    return certificates
+
+@api_router.get("/certificates/{certificate_id}")
+async def get_certificate(certificate_id: str):
+    certificate = await db.certificates.find_one({"certificate_id": certificate_id}, {"_id": 0})
+    if not certificate:
+        raise HTTPException(status_code=404, detail="Certificate not found")
+    return certificate
+
+@api_router.get("/certificates/verify/{certificate_number}")
+async def verify_certificate(certificate_number: str):
+    certificate = await db.certificates.find_one({"certificate_number": certificate_number}, {"_id": 0})
+    if not certificate:
+        raise HTTPException(status_code=404, detail="Certificate not found")
+    return {"valid": True, "certificate": certificate}
+
+# ===================== ADMIN ROUTES =====================
+
+@api_router.get("/admin/students")
+async def get_all_students(admin: dict = Depends(get_admin_user)):
+    students = await db.users.find({"role": "student"}, {"_id": 0, "password": 0}).to_list(1000)
+    
+    for student in students:
+        enrollments = await db.enrollments.count_documents({"user_id": student["user_id"]})
+        student["total_enrollments"] = enrollments
+    
+    return students
+
+@api_router.get("/admin/enrollments")
+async def get_all_enrollments(admin: dict = Depends(get_admin_user)):
+    enrollments = await db.enrollments.find({}, {"_id": 0}).to_list(1000)
+    
+    for enrollment in enrollments:
+        user = await db.users.find_one({"user_id": enrollment["user_id"]}, {"_id": 0, "password": 0})
+        course = await db.courses.find_one({"course_id": enrollment["course_id"]}, {"_id": 0})
+        enrollment["user"] = user
+        enrollment["course"] = course
+    
+    return enrollments
+
+@api_router.get("/admin/certificates")
+async def get_all_certificates(admin: dict = Depends(get_admin_user)):
+    certificates = await db.certificates.find({}, {"_id": 0}).to_list(1000)
+    return certificates
+
+@api_router.post("/admin/certificates/reissue/{certificate_id}")
+async def reissue_certificate(certificate_id: str, admin: dict = Depends(get_admin_user)):
+    certificate = await db.certificates.find_one({"certificate_id": certificate_id}, {"_id": 0})
+    if not certificate:
+        raise HTTPException(status_code=404, detail="Certificate not found")
+    
+    # Generate new certificate number
+    course = await db.courses.find_one({"course_id": certificate["course_id"]}, {"_id": 0})
+    new_number = generate_certificate_number(course["title"] if course else "BT")
+    
+    await db.certificates.update_one(
+        {"certificate_id": certificate_id},
+        {"$set": {
+            "certificate_number": new_number,
+            "issued_at": datetime.now(timezone.utc).isoformat()
+        }}
+    )
+    
+    updated = await db.certificates.find_one({"certificate_id": certificate_id}, {"_id": 0})
+    return updated
+
+@api_router.get("/admin/analytics")
+async def get_analytics(admin: dict = Depends(get_admin_user)):
+    total_students = await db.users.count_documents({"role": "student"})
+    total_courses = await db.courses.count_documents({})
+    total_enrollments = await db.enrollments.count_documents({})
+    total_certificates = await db.certificates.count_documents({})
+    total_revenue = 0
+    
+    payments = await db.payments.find({"status": "completed"}, {"_id": 0}).to_list(1000)
+    total_revenue = sum([p.get("amount", 0) for p in payments])
+    
+    # Course-wise enrollments
+    courses = await db.courses.find({}, {"_id": 0, "course_id": 1, "title": 1}).to_list(100)
+    course_stats = []
+    for course in courses:
+        count = await db.enrollments.count_documents({"course_id": course["course_id"]})
+        course_stats.append({"title": course["title"], "enrollments": count})
+    
+    # Recent enrollments
+    recent_enrollments = await db.enrollments.find({}, {"_id": 0}).sort("enrolled_at", -1).to_list(10)
+    for enrollment in recent_enrollments:
+        user = await db.users.find_one({"user_id": enrollment["user_id"]}, {"_id": 0, "name": 1, "email": 1})
+        course = await db.courses.find_one({"course_id": enrollment["course_id"]}, {"_id": 0, "title": 1})
+        enrollment["user"] = user
+        enrollment["course"] = course
+    
+    return {
+        "total_students": total_students,
+        "total_courses": total_courses,
+        "total_enrollments": total_enrollments,
+        "total_certificates": total_certificates,
+        "total_revenue": total_revenue,
+        "course_stats": course_stats,
+        "recent_enrollments": recent_enrollments
+    }
+
+# ===================== SEED DATA =====================
+
+@api_router.post("/admin/seed-courses")
+async def seed_courses(admin: dict = Depends(get_admin_user)):
+    """Seed initial courses"""
+    courses_data = [
+        {
+            "title": "Generative AI Fundamentals",
+            "short_description": "Master the foundations of Generative AI and build intelligent applications",
+            "description": "This comprehensive course covers the fundamentals of Generative AI, including Large Language Models, prompt engineering, and practical applications. Learn to build AI-powered solutions using cutting-edge technologies.",
+            "price": 4999,
+            "image_url": "https://images.unsplash.com/photo-1697577418970-95d99b5a55cf",
+            "category": "Artificial Intelligence",
+            "difficulty": "Intermediate",
+            "duration_hours": 40,
+            "lessons": [
+                {"title": "Introduction to Generative AI", "description": "Understanding the basics of Generative AI", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=G2fqAlgmoPo", "duration_minutes": 45},
+                {"title": "Large Language Models", "description": "Deep dive into LLMs architecture", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=zjkBMFhNj_g", "duration_minutes": 60},
+                {"title": "Prompt Engineering", "description": "Master the art of prompting", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=_ZvnD96BPXk", "duration_minutes": 50}
+            ]
+        },
+        {
+            "title": "Digital Marketing Certification",
+            "short_description": "Become a certified digital marketing professional",
+            "description": "Learn comprehensive digital marketing strategies including SEO, SEM, social media marketing, email marketing, and analytics. Get certified and boost your career in digital marketing.",
+            "price": 3999,
+            "image_url": "https://images.unsplash.com/photo-1599658880436-c61792e70672",
+            "category": "Marketing",
+            "difficulty": "Beginner",
+            "duration_hours": 35,
+            "lessons": [
+                {"title": "Digital Marketing Overview", "description": "Introduction to digital marketing landscape", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=bixR-KIJKYM", "duration_minutes": 40},
+                {"title": "SEO Fundamentals", "description": "Search Engine Optimization basics", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=DvwS7cV9GmQ", "duration_minutes": 55},
+                {"title": "Social Media Marketing", "description": "Master social media platforms", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=rkJeC2Ygkug", "duration_minutes": 45}
+            ]
+        },
+        {
+            "title": "Basic Computer Course A to Z",
+            "short_description": "Complete computer literacy from scratch to advanced",
+            "description": "Start from zero and master computer fundamentals. Learn operating systems, office applications, internet basics, and essential computer skills for the modern workplace.",
+            "price": 1999,
+            "image_url": "https://images.unsplash.com/photo-1617042375876-a13e36732a04",
+            "category": "Computer Basics",
+            "difficulty": "Beginner",
+            "duration_hours": 25,
+            "lessons": [
+                {"title": "Computer Basics", "description": "Understanding computer components", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=LtAjF6YuUJg", "duration_minutes": 35},
+                {"title": "Operating Systems", "description": "Windows and basic navigation", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=26QPDBe-NB8", "duration_minutes": 40},
+                {"title": "Microsoft Office Essentials", "description": "Word, Excel, PowerPoint basics", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=MQNkEkjqGUg", "duration_minutes": 50}
+            ]
+        },
+        {
+            "title": "Data Analyst Professional",
+            "short_description": "Transform data into actionable business insights",
+            "description": "Become a professional data analyst. Learn SQL, Excel, Python for data analysis, Tableau, and statistical methods to analyze and visualize data effectively.",
+            "price": 5999,
+            "image_url": "https://images.pexels.com/photos/5561919/pexels-photo-5561919.jpeg",
+            "category": "Data Analytics",
+            "difficulty": "Intermediate",
+            "duration_hours": 50,
+            "lessons": [
+                {"title": "Introduction to Data Analytics", "description": "Understanding the data analyst role", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=yZvFH7B6gKI", "duration_minutes": 45},
+                {"title": "SQL for Data Analysis", "description": "Master SQL queries", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=7S_tz1z_5bA", "duration_minutes": 60},
+                {"title": "Data Visualization with Tableau", "description": "Create compelling visualizations", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=TPMlZxRRaBQ", "duration_minutes": 55}
+            ]
+        },
+        {
+            "title": "Data Science Fundamentals",
+            "short_description": "Start your data science journey with solid foundations",
+            "description": "Learn the fundamentals of data science including statistics, Python programming, machine learning basics, and data manipulation techniques using pandas and numpy.",
+            "price": 5499,
+            "image_url": "https://images.unsplash.com/photo-1655393001768-d946c97d6fd1",
+            "category": "Data Science",
+            "difficulty": "Intermediate",
+            "duration_hours": 45,
+            "lessons": [
+                {"title": "Introduction to Data Science", "description": "Overview of data science field", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=X3paOmcrTjQ", "duration_minutes": 50},
+                {"title": "Python for Data Science", "description": "Python basics and libraries", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=LHBE6Q9XlzI", "duration_minutes": 65},
+                {"title": "Statistics for Data Science", "description": "Essential statistical concepts", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=xxpc-HPKN28", "duration_minutes": 55}
+            ]
+        },
+        {
+            "title": "Web Development Guide",
+            "short_description": "Build modern websites from front-end to back-end",
+            "description": "Complete web development course covering HTML, CSS, JavaScript, React, Node.js, and databases. Build responsive and interactive web applications from scratch.",
+            "price": 4499,
+            "image_url": "https://images.unsplash.com/photo-1607799632518-da91dd151b38",
+            "category": "Web Development",
+            "difficulty": "Beginner",
+            "duration_hours": 60,
+            "lessons": [
+                {"title": "HTML & CSS Basics", "description": "Building blocks of the web", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=G3e-cpL7ofc", "duration_minutes": 70},
+                {"title": "JavaScript Essentials", "description": "Programming for the web", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=W6NZfCO5SIk", "duration_minutes": 80},
+                {"title": "React Development", "description": "Building modern UIs with React", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=CgkZ7MvWUAA", "duration_minutes": 75}
+            ]
+        },
+        {
+            "title": "Machine Learning Engineer",
+            "short_description": "Master machine learning algorithms and deployment",
+            "description": "Advanced machine learning course covering supervised and unsupervised learning, deep learning, neural networks, and ML model deployment strategies.",
+            "price": 6999,
+            "image_url": "https://images.unsplash.com/photo-1516110833967-0b5716ca1387",
+            "category": "Machine Learning",
+            "difficulty": "Advanced",
+            "duration_hours": 70,
+            "lessons": [
+                {"title": "Machine Learning Fundamentals", "description": "Core ML concepts", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=ukzFI9rgwfU", "duration_minutes": 55},
+                {"title": "Deep Learning & Neural Networks", "description": "Understanding neural networks", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=aircAruvnKk", "duration_minutes": 65},
+                {"title": "ML Model Deployment", "description": "Deploy models to production", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=H73dnn5n6qM", "duration_minutes": 60}
+            ]
+        },
+        {
+            "title": "Google Cloud Certifications",
+            "short_description": "Get certified in Google Cloud Platform",
+            "description": "Prepare for Google Cloud certifications including Associate Cloud Engineer and Professional Cloud Architect. Learn GCP services, architecture, and best practices.",
+            "price": 5999,
+            "image_url": "https://images.unsplash.com/photo-1744868562210-fffb7fa882d9",
+            "category": "Cloud Computing",
+            "difficulty": "Intermediate",
+            "duration_hours": 55,
+            "lessons": [
+                {"title": "GCP Fundamentals", "description": "Introduction to Google Cloud", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=JtUIQz_EkUw", "duration_minutes": 50},
+                {"title": "Compute & Networking", "description": "GCP compute services", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=bUJF2T-3Gy4", "duration_minutes": 60},
+                {"title": "Data & Storage Services", "description": "GCP data solutions", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=xCvPtK-6dGE", "duration_minutes": 55}
+            ]
+        },
+        {
+            "title": "AWS Certifications",
+            "short_description": "Master Amazon Web Services and get certified",
+            "description": "Comprehensive AWS training for Solutions Architect, Developer, and SysOps certifications. Learn EC2, S3, Lambda, RDS, and other core AWS services.",
+            "price": 5999,
+            "image_url": "https://images.pexels.com/photos/4508751/pexels-photo-4508751.jpeg",
+            "category": "Cloud Computing",
+            "difficulty": "Intermediate",
+            "duration_hours": 60,
+            "lessons": [
+                {"title": "AWS Cloud Practitioner", "description": "AWS fundamentals", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=SOTamWNgDKc", "duration_minutes": 55},
+                {"title": "EC2 & Compute Services", "description": "AWS compute deep dive", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=8TlukLu11Yo", "duration_minutes": 65},
+                {"title": "AWS Security & IAM", "description": "Security best practices", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=_wiGpBQGCjU", "duration_minutes": 50}
+            ]
+        },
+        {
+            "title": "Microsoft Certifications",
+            "short_description": "Get certified in Microsoft Azure and technologies",
+            "description": "Prepare for Microsoft certifications including Azure Administrator, Azure Developer, and Microsoft 365. Master Azure services and Microsoft ecosystem.",
+            "price": 5499,
+            "image_url": "https://images.pexels.com/photos/5480781/pexels-photo-5480781.jpeg",
+            "category": "Cloud Computing",
+            "difficulty": "Intermediate",
+            "duration_hours": 55,
+            "lessons": [
+                {"title": "Azure Fundamentals", "description": "Introduction to Microsoft Azure", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=NKEFWyqJ5XA", "duration_minutes": 50},
+                {"title": "Azure Administration", "description": "Managing Azure resources", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=10PbGbTUSAg", "duration_minutes": 60},
+                {"title": "Azure DevOps", "description": "CI/CD with Azure", "video_type": "embed", "video_url": "https://www.youtube.com/watch?v=4BibQ69MD8c", "duration_minutes": 55}
+            ]
+        }
+    ]
+    
+    # Clear existing courses
+    await db.courses.delete_many({})
+    
+    for course_data in courses_data:
+        course_id = f"course_{uuid.uuid4().hex[:12]}"
+        lessons = []
+        for idx, lesson in enumerate(course_data.get("lessons", [])):
+            lessons.append({
+                "lesson_id": f"lesson_{uuid.uuid4().hex[:8]}",
+                "title": lesson["title"],
+                "description": lesson["description"],
+                "video_type": lesson["video_type"],
+                "video_url": lesson["video_url"],
+                "duration_minutes": lesson["duration_minutes"],
+                "order": idx
+            })
+        
+        course_doc = {
+            "course_id": course_id,
+            "title": course_data["title"],
+            "description": course_data["description"],
+            "short_description": course_data["short_description"],
+            "price": course_data["price"],
+            "currency": "INR",
+            "image_url": course_data["image_url"],
+            "category": course_data["category"],
+            "difficulty": course_data["difficulty"],
+            "duration_hours": course_data["duration_hours"],
+            "is_published": True,
+            "lessons": lessons,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_by": admin["user_id"]
+        }
+        await db.courses.insert_one(course_doc)
+    
+    return {"message": f"Seeded {len(courses_data)} courses successfully"}
+
+@api_router.post("/admin/init")
+async def initialize_admin():
+    """Initialize admin user - run once"""
+    admin_email = "admin@bikertechie.com"
+    existing = await db.users.find_one({"email": admin_email}, {"_id": 0})
+    
+    if existing:
+        return {"message": "Admin already exists", "email": admin_email}
+    
+    admin_doc = {
+        "user_id": f"admin_{uuid.uuid4().hex[:12]}",
+        "name": "BT Academy Admin",
+        "email": admin_email,
+        "password": hash_password("System55@@"),
+        "role": "admin",
+        "picture": None,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.users.insert_one(admin_doc)
+    
+    return {"message": "Admin created successfully", "email": admin_email}
+
+# Include the router in the main app
+app.include_router(api_router)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_credentials=True,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 @app.on_event("shutdown")
 async def shutdown_db_client():

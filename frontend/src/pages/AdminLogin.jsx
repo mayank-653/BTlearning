@@ -22,6 +22,12 @@ export default function AdminLogin({ auth }) {
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    
+    if (!form.email || !form.password) {
+      toast.error("Please fill in all fields");
+      return;
+    }
+    
     setLoading(true);
 
     try {
@@ -35,11 +41,15 @@ export default function AdminLogin({ auth }) {
 
       auth.login(response.data.user, response.data.token);
       toast.success("Admin login successful!");
-      navigate('/admin/dashboard');
+      
+      // Use setTimeout to ensure state is updated before navigation
+      setTimeout(() => {
+        navigate('/admin/dashboard', { replace: true });
+      }, 100);
     } catch (error) {
       toast.error(error.response?.data?.detail || "Login failed. Please check your credentials.");
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (

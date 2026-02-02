@@ -340,11 +340,59 @@ export default function CourseDetail({ auth }) {
           <div className="lg:col-span-1">
             <div className="bg-white rounded-xl p-6 border border-[#E2E8F0] sticky top-24 animate-slide-up">
               <div className="text-center mb-6">
-                <p className="text-3xl font-bold text-[#0F172A]" style={{ fontFamily: 'Outfit' }}>
-                  ₹{course.price?.toLocaleString()}
-                </p>
-                <p className="text-[#64748B]">One-time payment</p>
+                {couponApplied ? (
+                  <>
+                    <p className="text-lg text-[#64748B] line-through">₹{course.price?.toLocaleString()}</p>
+                    <p className="text-3xl font-bold text-[#00A896]" style={{ fontFamily: 'Outfit' }}>
+                      ₹{couponApplied.final_price?.toLocaleString()}
+                    </p>
+                    <p className="text-sm text-[#00A896]">You save ₹{couponApplied.discount_amount}</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-3xl font-bold text-[#0F172A]" style={{ fontFamily: 'Outfit' }}>
+                      ₹{course.price?.toLocaleString()}
+                    </p>
+                    <p className="text-[#64748B]">One-time payment</p>
+                  </>
+                )}
               </div>
+
+              {/* Coupon Section */}
+              {!enrollment && (
+                <div className="mb-4">
+                  {couponApplied ? (
+                    <div className="flex items-center justify-between p-3 bg-[#D1FAE5] rounded-lg">
+                      <div className="flex items-center">
+                        <Tag className="h-4 w-4 text-[#059669] mr-2" />
+                        <span className="font-mono text-[#059669] font-medium">{couponApplied.code}</span>
+                      </div>
+                      <button onClick={removeCoupon} className="text-[#059669] hover:text-[#047857]">
+                        <XCircle className="h-5 w-5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex space-x-2">
+                      <Input
+                        placeholder="Coupon code"
+                        value={couponCode}
+                        onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                        className="flex-1 font-mono"
+                        data-testid="coupon-input"
+                      />
+                      <Button
+                        variant="outline"
+                        onClick={validateCoupon}
+                        disabled={validatingCoupon}
+                        className="border-[#0F52BA] text-[#0F52BA]"
+                        data-testid="apply-coupon-btn"
+                      >
+                        {validatingCoupon ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Apply'}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {enrollment ? (
                 <Button 
@@ -365,7 +413,7 @@ export default function CourseDetail({ auth }) {
                   {paymentLoading ? (
                     <Loader2 className="h-4 w-4 animate-spin mr-2" />
                   ) : null}
-                  Enroll Now
+                  Enroll Now {couponApplied && `- ₹${couponApplied.final_price?.toLocaleString()}`}
                 </Button>
               )}
 

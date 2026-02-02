@@ -17,7 +17,8 @@ import {
   Edit,
   Trash2,
   Search,
-  Loader2
+  Loader2,
+  Tag
 } from "lucide-react";
 import {
   Dialog,

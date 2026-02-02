@@ -148,6 +148,11 @@ function AppRouter() {
           <AdminCourses auth={auth} />
         </ProtectedRoute>
       } />
+      <Route path="/admin/coupons" element={
+        <ProtectedRoute auth={auth} adminOnly={true}>
+          <AdminCoupons auth={auth} />
+        </ProtectedRoute>
+      } />
       <Route path="/admin/students" element={
         <ProtectedRoute auth={auth} adminOnly={true}>
           <AdminStudents auth={auth} />

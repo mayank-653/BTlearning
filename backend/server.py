@@ -633,6 +633,16 @@ async def get_all_courses_admin(admin: dict = Depends(get_admin_user)):
 
 # ===================== PAYMENT ROUTES =====================
 
+@api_router.post("/coupons/validate")
+async def validate_coupon_endpoint(data: CouponValidate, user: dict = Depends(get_current_user)):
+    """Validate a coupon code for a specific course"""
+    course = await db.courses.find_one({"course_id": data.course_id}, {"_id": 0})
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+    
+    result = await validate_coupon(data.code, data.course_id, course["price"])
+    return result
+
 @api_router.post("/payments/create-order")
 async def create_payment_order(payment: PaymentCreate, user: dict = Depends(get_current_user)):
     course = await db.courses.find_one({"course_id": payment.course_id}, {"_id": 0})
@@ -647,9 +657,23 @@ async def create_payment_order(payment: PaymentCreate, user: dict = Depends(get_
     if existing:
         raise HTTPException(status_code=400, detail="Already enrolled in this course")
     
+    # Calculate price with coupon discount
+    original_price = course["price"]
+    final_price = original_price
+    discount_amount = 0
+    coupon_id = None
+    
+    if payment.coupon_code:
+        coupon_result = await validate_coupon(payment.coupon_code, payment.course_id, original_price)
+        if coupon_result["valid"]:
+            final_price = coupon_result["final_price"]
+            discount_amount = coupon_result["discount_amount"]
+            coupon_id = coupon_result["coupon_id"]
+        else:
+            raise HTTPException(status_code=400, detail=coupon_result["error"])
+    
     # DEMO MODE: If Razorpay not configured, allow free enrollment
     if not razorpay_client:
-        # Create free enrollment directly
         enrollment_doc = {
             "enrollment_id": f"enroll_{uuid.uuid4().hex[:12]}",
             "user_id": user["user_id"],
@@ -659,20 +683,25 @@ async def create_payment_order(payment: PaymentCreate, user: dict = Depends(get_
             "completed_lessons": [],
             "is_completed": False,
             "enrolled_at": datetime.now(timezone.utc).isoformat(),
-            "completed_at": None
+            "completed_at": None,
+            "coupon_code": payment.coupon_code,
+            "discount_amount": discount_amount
         }
         await db.enrollments.insert_one(enrollment_doc)
         return {"demo_mode": True, "enrollment_id": enrollment_doc["enrollment_id"], "message": "Free enrollment (demo mode)"}
     
-    # Create Razorpay order
-    amount_paise = int(course["price"] * 100)
+    # Create Razorpay order with discounted price
+    amount_paise = int(final_price * 100)
     order_data = {
         "amount": amount_paise,
         "currency": course.get("currency", "INR"),
         "payment_capture": 1,
         "notes": {
             "course_id": payment.course_id,
-            "user_id": user["user_id"]
+            "user_id": user["user_id"],
+            "coupon_code": payment.coupon_code or "",
+            "original_price": str(original_price),
+            "discount": str(discount_amount)
         }
     }
     
@@ -685,8 +714,12 @@ async def create_payment_order(payment: PaymentCreate, user: dict = Depends(get_
             "razorpay_order_id": order["id"],
             "user_id": user["user_id"],
             "course_id": payment.course_id,
-            "amount": course["price"],
+            "original_amount": original_price,
+            "discount_amount": discount_amount,
+            "amount": final_price,
             "currency": course.get("currency", "INR"),
+            "coupon_code": payment.coupon_code,
+            "coupon_id": coupon_id,
             "status": "created",
             "created_at": datetime.now(timezone.utc).isoformat()
         }
@@ -695,8 +728,11 @@ async def create_payment_order(payment: PaymentCreate, user: dict = Depends(get_
         return {
             "order_id": order["id"],
             "amount": amount_paise,
+            "original_amount": int(original_price * 100),
+            "discount_amount": int(discount_amount * 100),
             "currency": course.get("currency", "INR"),
-            "key_id": RAZORPAY_KEY_ID
+            "key_id": RAZORPAY_KEY_ID,
+            "coupon_applied": payment.coupon_code is not None
         }
     except Exception as e:
         logger.error(f"Razorpay order creation failed: {e}")

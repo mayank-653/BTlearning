@@ -269,6 +269,63 @@ def generate_certificate_number(course_title: str) -> str:
     random_num = ''.join(random.choices(string.digits, k=6))
     return f"BT-{year}-{code}-{random_num}"
 
+async def validate_coupon(code: str, course_id: str, original_price: float) -> dict:
+    """Validate coupon and calculate discount"""
+    coupon = await db.coupons.find_one({"code": code.upper(), "is_active": True}, {"_id": 0})
+    
+    if not coupon:
+        return {"valid": False, "error": "Invalid coupon code"}
+    
+    # Check validity dates
+    now = datetime.now(timezone.utc)
+    if coupon.get("valid_from"):
+        valid_from = datetime.fromisoformat(coupon["valid_from"].replace('Z', '+00:00'))
+        if now < valid_from:
+            return {"valid": False, "error": "Coupon not yet active"}
+    
+    if coupon.get("valid_until"):
+        valid_until = datetime.fromisoformat(coupon["valid_until"].replace('Z', '+00:00'))
+        if now > valid_until:
+            return {"valid": False, "error": "Coupon has expired"}
+    
+    # Check usage limit
+    if coupon.get("usage_limit"):
+        usage_count = await db.coupon_usage.count_documents({"coupon_id": coupon["coupon_id"]})
+        if usage_count >= coupon["usage_limit"]:
+            return {"valid": False, "error": "Coupon usage limit reached"}
+    
+    # Check minimum purchase
+    if original_price < coupon.get("min_purchase", 0):
+        return {"valid": False, "error": f"Minimum purchase of ₹{coupon['min_purchase']} required"}
+    
+    # Check applicable courses
+    if coupon.get("applicable_courses") and len(coupon["applicable_courses"]) > 0:
+        if course_id not in coupon["applicable_courses"]:
+            return {"valid": False, "error": "Coupon not applicable for this course"}
+    
+    # Calculate discount
+    if coupon["discount_type"] == "percentage":
+        discount = (original_price * coupon["discount_value"]) / 100
+        if coupon.get("max_discount"):
+            discount = min(discount, coupon["max_discount"])
+    else:  # fixed
+        discount = coupon["discount_value"]
+    
+    # Ensure discount doesn't exceed price
+    discount = min(discount, original_price)
+    final_price = original_price - discount
+    
+    return {
+        "valid": True,
+        "coupon_id": coupon["coupon_id"],
+        "code": coupon["code"],
+        "discount_type": coupon["discount_type"],
+        "discount_value": coupon["discount_value"],
+        "discount_amount": round(discount, 2),
+        "original_price": original_price,
+        "final_price": round(final_price, 2)
+    }
+
 # ===================== AUTH ROUTES =====================
 
 @api_router.post("/auth/register", response_model=dict)

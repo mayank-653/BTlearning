@@ -758,6 +758,9 @@ async def verify_payment(verify: PaymentVerify, user: dict = Depends(get_current
         logger.error(f"Signature verification failed: {e}")
         raise HTTPException(status_code=400, detail="Payment verification failed")
     
+    # Get payment record for coupon info
+    payment_record = await db.payments.find_one({"razorpay_order_id": verify.razorpay_order_id}, {"_id": 0})
+    
     # Update payment record
     await db.payments.update_one(
         {"razorpay_order_id": verify.razorpay_order_id},
@@ -769,6 +772,19 @@ async def verify_payment(verify: PaymentVerify, user: dict = Depends(get_current
         }}
     )
     
+    # Record coupon usage if applicable
+    if payment_record and payment_record.get("coupon_id"):
+        coupon_usage_doc = {
+            "usage_id": f"usage_{uuid.uuid4().hex[:12]}",
+            "coupon_id": payment_record["coupon_id"],
+            "user_id": user["user_id"],
+            "course_id": verify.course_id,
+            "payment_id": verify.razorpay_payment_id,
+            "discount_amount": payment_record.get("discount_amount", 0),
+            "used_at": datetime.now(timezone.utc).isoformat()
+        }
+        await db.coupon_usage.insert_one(coupon_usage_doc)
+    
     # Create enrollment
     enrollment_doc = {
         "enrollment_id": f"enroll_{uuid.uuid4().hex[:12]}",
@@ -779,7 +795,9 @@ async def verify_payment(verify: PaymentVerify, user: dict = Depends(get_current
         "completed_lessons": [],
         "is_completed": False,
         "enrolled_at": datetime.now(timezone.utc).isoformat(),
-        "completed_at": None
+        "completed_at": None,
+        "coupon_code": payment_record.get("coupon_code") if payment_record else None,
+        "discount_amount": payment_record.get("discount_amount", 0) if payment_record else 0
     }
     await db.enrollments.insert_one(enrollment_doc)
     

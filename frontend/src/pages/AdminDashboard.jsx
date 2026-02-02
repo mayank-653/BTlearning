@@ -12,7 +12,8 @@ import {
   X,
   TrendingUp,
   DollarSign,
-  UserPlus
+  UserPlus,
+  Tag
 } from "lucide-react";
 import {
   BarChart,

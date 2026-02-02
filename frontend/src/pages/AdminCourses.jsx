@@ -168,6 +168,7 @@ export default function AdminCourses({ auth }) {
   const navItems = [
     { icon: LayoutDashboard, label: 'Dashboard', path: '/admin/dashboard' },
     { icon: BookOpen, label: 'Courses', path: '/admin/courses' },
+    { icon: Tag, label: 'Coupons', path: '/admin/coupons' },
     { icon: Users, label: 'Students', path: '/admin/students' },
     { icon: Award, label: 'Certificates', path: '/admin/certificates' },
   ];

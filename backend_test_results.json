@@ -11,113 +11,113 @@
       "success": true,
       "endpoint": "admin/init",
       "details": "Status: 200, Expected: 200",
-      "timestamp": "2026-01-28T11:56:36.002034"
+      "timestamp": "2026-02-02T19:24:24.161267"
     },
     {
       "test_name": "Admin Login",
       "success": true,
       "endpoint": "auth/login",
       "details": "Status: 200, Expected: 200",
-      "timestamp": "2026-01-28T11:56:36.265316"
+      "timestamp": "2026-02-02T19:24:24.434929"
     },
     {
       "test_name": "Student Registration",
       "success": true,
       "endpoint": "auth/register",
       "details": "Status: 200, Expected: 200",
-      "timestamp": "2026-01-28T11:56:36.528521"
+      "timestamp": "2026-02-02T19:24:24.710335"
     },
     {
       "test_name": "Student Login",
       "success": false,
       "endpoint": "auth/login",
       "details": "Status: 401, Expected: 200, Response: {'detail': 'Invalid credentials'}",
-      "timestamp": "2026-01-28T11:56:36.565740"
+      "timestamp": "2026-02-02T19:24:24.746507"
     },
     {
       "test_name": "Student Login (using registered token)",
       "success": true,
       "endpoint": "",
       "details": "Using token from registration",
-      "timestamp": "2026-01-28T11:56:36.566391"
+      "timestamp": "2026-02-02T19:24:24.747110"
     },
     {
       "test_name": "Seed Initial Courses",
       "success": true,
       "endpoint": "admin/seed-courses",
       "details": "Status: 200, Expected: 200",
-      "timestamp": "2026-01-28T11:56:36.653976"
+      "timestamp": "2026-02-02T19:24:24.794389"
     },
     {
       "test_name": "Get All Courses (Public)",
       "success": true,
       "endpoint": "courses",
       "details": "Status: 200, Expected: 200",
-      "timestamp": "2026-01-28T11:56:36.724352"
+      "timestamp": "2026-02-02T19:24:24.847403"
     },
     {
       "test_name": "Courses Data Validation",
       "success": true,
       "endpoint": "",
       "details": "Found 10 courses",
-      "timestamp": "2026-01-28T11:56:36.725049"
+      "timestamp": "2026-02-02T19:24:24.848121"
     },
     {
       "test_name": "Get Categories",
       "success": true,
       "endpoint": "categories",
       "details": "Status: 200, Expected: 200",
-      "timestamp": "2026-01-28T11:56:36.763639"
+      "timestamp": "2026-02-02T19:24:24.886872"
     },
     {
       "test_name": "Get Admin Analytics",
       "success": true,
       "endpoint": "admin/analytics",
       "details": "Status: 200, Expected: 200",
-      "timestamp": "2026-01-28T11:56:36.808659"
+      "timestamp": "2026-02-02T19:24:24.939481"
     },
     {
       "test_name": "Analytics Data Structure",
       "success": true,
       "endpoint": "",
       "details": "Fields present: ['total_students', 'total_courses', 'total_enrollments', 'total_certificates', 'total_revenue', 'course_stats', 'recent_enrollments']",
-      "timestamp": "2026-01-28T11:56:36.809313"
+      "timestamp": "2026-02-02T19:24:24.940183"
     },
     {
       "test_name": "Get All Courses (Admin)",
       "success": true,
       "endpoint": "admin/courses",
       "details": "Status: 200, Expected: 200",
-      "timestamp": "2026-01-28T11:56:36.851885"
+      "timestamp": "2026-02-02T19:24:24.981854"
     },
     {
       "test_name": "Get All Students (Admin)",
       "success": true,
       "endpoint": "admin/students",
       "details": "Status: 200, Expected: 200",
-      "timestamp": "2026-01-28T11:56:36.893155"
+      "timestamp": "2026-02-02T19:24:25.028047"
     },
     {
       "test_name": "Get All Certificates (Admin)",
       "success": true,
       "endpoint": "admin/certificates",
       "details": "Status: 200, Expected: 200",
-      "timestamp": "2026-01-28T11:56:36.934075"
+      "timestamp": "2026-02-02T19:24:25.073712"
     },
     {
       "test_name": "Verify Certificate (Invalid)",
       "success": true,
       "endpoint": "certificates/verify/BT-2024-AI-123456",
       "details": "Status: 404, Expected: 404",
-      "timestamp": "2026-01-28T11:56:36.969431"
+      "timestamp": "2026-02-02T19:24:25.115707"
     },
     {
       "test_name": "Get Current User Info",
       "success": true,
       "endpoint": "auth/me",
       "details": "Status: 200, Expected: 200",
-      "timestamp": "2026-01-28T11:56:37.008582"
+      "timestamp": "2026-02-02T19:24:25.191196"
     }
   ],
-  "timestamp": "2026-01-28T11:56:37.009486"
+  "timestamp": "2026-02-02T19:24:25.192194"
 }

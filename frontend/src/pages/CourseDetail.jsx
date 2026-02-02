@@ -65,6 +65,42 @@ export default function CourseDetail({ auth }) {
     }
   };
 
+  const validateCoupon = async () => {
+    if (!couponCode.trim()) {
+      toast.error("Please enter a coupon code");
+      return;
+    }
+
+    if (!auth.user) {
+      toast.error("Please login to apply coupon");
+      return;
+    }
+
+    setValidatingCoupon(true);
+    try {
+      const token = localStorage.getItem("bt_token");
+      const response = await axios.post(`${API}/coupons/validate`, {
+        code: couponCode,
+        course_id: courseId
+      }, { headers: { Authorization: `Bearer ${token}` } });
+
+      if (response.data.valid) {
+        setCouponApplied(response.data);
+        toast.success(`Coupon applied! You save ₹${response.data.discount_amount}`);
+      } else {
+        toast.error(response.data.error || "Invalid coupon");
+      }
+    } catch (error) {
+      toast.error(error.response?.data?.detail || "Invalid coupon code");
+    }
+    setValidatingCoupon(false);
+  };
+
+  const removeCoupon = () => {
+    setCouponApplied(null);
+    setCouponCode('');
+  };
+
   const handleEnroll = async () => {
     if (!auth.user) {
       navigate('/login', { state: { from: `/courses/${courseId}` } });
@@ -76,9 +112,10 @@ export default function CourseDetail({ auth }) {
     try {
       const token = localStorage.getItem("bt_token");
       
-      // Create payment order
+      // Create payment order with coupon if applied
       const orderRes = await axios.post(`${API}/payments/create-order`, {
-        course_id: courseId
+        course_id: courseId,
+        coupon_code: couponApplied?.code || null
       }, { headers: { Authorization: `Bearer ${token}` } });
 
       // Check if demo mode (free enrollment)
@@ -106,7 +143,8 @@ export default function CourseDetail({ auth }) {
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
-              course_id: courseId
+              course_id: courseId,
+              coupon_code: couponApplied?.code || null
             }, { headers: { Authorization: `Bearer ${token}` } });
 
             toast.success("Payment successful! You are now enrolled.");

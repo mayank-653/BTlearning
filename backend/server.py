@@ -141,15 +141,45 @@ class EnrollmentResponse(BaseModel):
 
 class PaymentCreate(BaseModel):
     course_id: str
+    coupon_code: Optional[str] = None
 
 class PaymentVerify(BaseModel):
     razorpay_order_id: str
     razorpay_payment_id: str
     razorpay_signature: str
     course_id: str
+    coupon_code: Optional[str] = None
 
 class ProgressUpdate(BaseModel):
     lesson_id: str
+
+# Coupon Models
+class CouponCreate(BaseModel):
+    code: str
+    discount_type: str  # 'percentage' or 'fixed'
+    discount_value: float
+    min_purchase: float = 0
+    max_discount: Optional[float] = None  # For percentage coupons
+    valid_from: Optional[str] = None
+    valid_until: Optional[str] = None
+    usage_limit: Optional[int] = None
+    is_active: bool = True
+    applicable_courses: List[str] = []  # Empty means all courses
+
+class CouponUpdate(BaseModel):
+    discount_type: Optional[str] = None
+    discount_value: Optional[float] = None
+    min_purchase: Optional[float] = None
+    max_discount: Optional[float] = None
+    valid_from: Optional[str] = None
+    valid_until: Optional[str] = None
+    usage_limit: Optional[int] = None
+    is_active: Optional[bool] = None
+    applicable_courses: Optional[List[str]] = None
+
+class CouponValidate(BaseModel):
+    code: str
+    course_id: str
 
 class CertificateResponse(BaseModel):
     certificate_id: str

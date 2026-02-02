@@ -935,6 +935,74 @@ async def verify_certificate(certificate_number: str):
         raise HTTPException(status_code=404, detail="Certificate not found")
     return {"valid": True, "certificate": certificate}
 
+# ===================== COUPON ADMIN ROUTES =====================
+
+@api_router.get("/admin/coupons")
+async def get_all_coupons(admin: dict = Depends(get_admin_user)):
+    coupons = await db.coupons.find({}, {"_id": 0}).to_list(1000)
+    for coupon in coupons:
+        usage_count = await db.coupon_usage.count_documents({"coupon_id": coupon["coupon_id"]})
+        coupon["usage_count"] = usage_count
+    return coupons
+
+@api_router.post("/admin/coupons")
+async def create_coupon(coupon: CouponCreate, admin: dict = Depends(get_admin_user)):
+    # Check if coupon code already exists
+    existing = await db.coupons.find_one({"code": coupon.code.upper()}, {"_id": 0})
+    if existing:
+        raise HTTPException(status_code=400, detail="Coupon code already exists")
+    
+    coupon_id = f"coupon_{uuid.uuid4().hex[:12]}"
+    coupon_doc = {
+        "coupon_id": coupon_id,
+        "code": coupon.code.upper(),
+        "discount_type": coupon.discount_type,
+        "discount_value": coupon.discount_value,
+        "min_purchase": coupon.min_purchase,
+        "max_discount": coupon.max_discount,
+        "valid_from": coupon.valid_from,
+        "valid_until": coupon.valid_until,
+        "usage_limit": coupon.usage_limit,
+        "is_active": coupon.is_active,
+        "applicable_courses": coupon.applicable_courses,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_by": admin["user_id"]
+    }
+    
+    await db.coupons.insert_one(coupon_doc)
+    coupon_doc.pop("_id", None)
+    return coupon_doc
+
+@api_router.put("/admin/coupons/{coupon_id}")
+async def update_coupon(coupon_id: str, coupon: CouponUpdate, admin: dict = Depends(get_admin_user)):
+    update_data = {k: v for k, v in coupon.model_dump().items() if v is not None}
+    if not update_data:
+        raise HTTPException(status_code=400, detail="No data to update")
+    
+    result = await db.coupons.update_one({"coupon_id": coupon_id}, {"$set": update_data})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Coupon not found")
+    
+    updated = await db.coupons.find_one({"coupon_id": coupon_id}, {"_id": 0})
+    return updated
+
+@api_router.delete("/admin/coupons/{coupon_id}")
+async def delete_coupon(coupon_id: str, admin: dict = Depends(get_admin_user)):
+    result = await db.coupons.delete_one({"coupon_id": coupon_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Coupon not found")
+    return {"message": "Coupon deleted"}
+
+@api_router.get("/admin/coupons/{coupon_id}/usage")
+async def get_coupon_usage(coupon_id: str, admin: dict = Depends(get_admin_user)):
+    usage = await db.coupon_usage.find({"coupon_id": coupon_id}, {"_id": 0}).to_list(1000)
+    for u in usage:
+        user = await db.users.find_one({"user_id": u["user_id"]}, {"_id": 0, "name": 1, "email": 1})
+        course = await db.courses.find_one({"course_id": u["course_id"]}, {"_id": 0, "title": 1})
+        u["user"] = user
+        u["course"] = course
+    return usage
+
 # ===================== ADMIN ROUTES =====================
 
 @api_router.get("/admin/students")

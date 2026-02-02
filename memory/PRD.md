@@ -1,124 +1,100 @@
-# BT Academy - Product Requirements Document
+# BT Academy - Learning Management System PRD
 
 ## Original Problem Statement
-Build a complete online course platform named BT Academy with Admin and Student roles, featuring:
+Build a complete online course platform named BT Academy with a modern, responsive, and user-friendly interface. The platform supports Admin and Student roles with course management, Razorpay payments, progress tracking, and certificate generation.
+
+## User Personas
+1. **Admin** - Manages courses, students, enrollments, and certificates
+2. **Student** - Browses courses, enrolls via payment, learns, tracks progress, earns certificates
+
+## Core Requirements (Static)
 - Secure authentication (JWT + Google OAuth)
-- Course management with video lessons
-- Payment integration (Razorpay)
-- Progress tracking and certificates with unique IDs
-- 10 pre-added courses
-
-## User Choices
-- Payment Gateway: Razorpay (SKIPPED - demo mode enabled)
-- Video Hosting: Both upload and YouTube/Vimeo embed
-- Authentication: Both JWT and Google OAuth
-- Design Theme: Light professional theme
-- Admin Credentials: admin@bikertechie.com / System55@@
-
-## Architecture
-
-### Backend (FastAPI + MongoDB)
-- `/app/backend/server.py` - Main API with all endpoints
-- Authentication: JWT + Emergent Google OAuth
-- Database: MongoDB with collections for users, courses, enrollments, certificates, payments
-
-### Frontend (React + Tailwind + Shadcn UI)
-- `/app/frontend/src/pages/` - All page components
-- Design: Sapphire Blue (#0F52BA) + Persian Green (#00A896)
-- Fonts: Outfit (headings), DM Sans (body), Playfair Display (certificates)
+- Course CRUD with video lessons (upload + embed)
+- Razorpay payment integration
+- Progress tracking per enrollment
+- Certificate generation with unique IDs (e.g., BT-2026-AI-000123)
+- Certificate verification system
+- Role-based access control
+- Responsive design
 
 ## What's Been Implemented ✅
+**Date: January 28, 2026**
 
-### Date: January 28, 2026
-
-**Student Features:**
-- Landing page with hero, features, course preview, CTA
-- Student signup/login (JWT-based)
-- Google OAuth integration ready
-- Course catalog with search and category filters
-- Course detail pages with curriculum
-- Course learning page with video player (YouTube embed)
-- Progress tracking (mark lessons complete)
-- Certificate generation with unique IDs (BT-YEAR-CODE-XXXXXX)
-- Certificate download and sharing
-
-**Admin Features:**
-- Admin login portal
-- Dashboard with analytics (students, courses, enrollments, revenue)
-- Course CRUD management
-- Lesson management (add/edit/delete)
-- Student management
+### Backend (FastAPI)
+- User authentication (register, login, JWT tokens, Google OAuth via Emergent Auth)
+- Course CRUD APIs with lessons
 - Enrollment management
-- Certificate management (view, verify, reissue)
+- Payment order creation and verification (Razorpay LIVE keys configured)
+- Progress tracking API
+- Certificate generation with unique numbers
+- Admin analytics API
+- Seed courses endpoint (10 pre-added courses)
 
-**System Features:**
-- 10 pre-seeded courses (AI, Cloud, Data Science, Marketing, etc.)
-- Certificate verification system (/verify/:certificateNumber)
-- Demo mode for free enrollment (when Razorpay not configured)
+### Frontend (React + Tailwind + Shadcn UI)
+- Landing page with hero, features, course preview, CTA
+- Student authentication (Login/Signup with JWT + Google OAuth)
+- Course catalog with search and category filters
+- Course detail page with curriculum accordion
+- Course learning page with video player (ReactPlayer)
+- Student dashboard with progress stats
+- Certificate view and download
+- Certificate verification page
+- Admin portal:
+  - Admin login page
+  - Admin dashboard with analytics charts
+  - Course management (CRUD)
+  - Student management
+  - Certificate management (view, verify, reissue)
+
+### Pre-Added Courses (10)
+1. Generative AI Fundamentals - ₹4,999
+2. Digital Marketing Certification - ₹3,999
+3. Basic Computer Course A to Z - ₹1,999
+4. Data Analyst Professional - ₹5,999
+5. Data Science Fundamentals - ₹5,499
+6. Web Development Guide - ₹4,499
+7. Machine Learning Engineer - ₹6,999
+8. Google Cloud Certifications - ₹5,999
+9. AWS Certifications - ₹5,999
+10. Microsoft Certifications - ₹5,499
+
+## Credentials
+- **Admin Login**: admin@bikertechie.com / System55@@
+- **Razorpay**: LIVE keys configured
 
 ## Prioritized Backlog
 
-### P0 - Critical (Skipped by User)
-- [ ] Razorpay payment integration (requires API keys)
+### P0 (Critical) - Done ✅
+- [x] User authentication
+- [x] Course display
+- [x] Razorpay payment integration
+- [x] Enrollment system
+- [x] Progress tracking
+- [x] Certificate generation
 
-### P1 - High Priority
-- [ ] Video upload functionality (currently embed-only)
-- [ ] Email notifications (enrollment, completion)
+### P1 (High Priority) - Remaining
+- [ ] Email notifications (enrollment confirmation, certificate issued)
 - [ ] Password reset via email
+- [ ] Course ratings and reviews
+- [ ] Student profile editing
 
-### P2 - Medium Priority
-- [ ] Course reviews and ratings
+### P2 (Nice to Have)
+- [ ] Course completion reminders
+- [ ] Discussion forums per course
 - [ ] Quiz/assessment system
-- [ ] Discussion forums
-- [ ] Instructor profiles
-
-### P3 - Nice to Have
-- [ ] Course bundling/discounts
+- [ ] Instructor dashboard
+- [ ] Course bundles/discounts
 - [ ] Referral system
-- [ ] Mobile app (React Native)
-- [ ] Analytics export
 
-## API Endpoints
+## Tech Stack
+- **Frontend**: React 19, Tailwind CSS, Shadcn UI, Framer Motion, ReactPlayer
+- **Backend**: FastAPI, Motor (MongoDB async), Razorpay SDK
+- **Database**: MongoDB
+- **Auth**: JWT + Emergent Google OAuth
+- **Payment**: Razorpay (LIVE)
 
-### Auth
-- POST /api/auth/register
-- POST /api/auth/login
-- GET /api/auth/me
-- POST /api/auth/logout
-- POST /api/auth/session (Google OAuth)
-
-### Courses
-- GET /api/courses
-- GET /api/courses/:id
-- GET /api/categories
-
-### Enrollments
-- GET /api/enrollments
-- GET /api/enrollments/:courseId
-- POST /api/enrollments/:courseId/progress
-
-### Payments
-- POST /api/payments/create-order
-- POST /api/payments/verify
-
-### Certificates
-- GET /api/certificates
-- GET /api/certificates/:id
-- GET /api/certificates/verify/:number
-
-### Admin
-- GET /api/admin/courses
-- POST /api/admin/courses
-- PUT /api/admin/courses/:id
-- DELETE /api/admin/courses/:id
-- POST /api/admin/courses/:id/lessons
-- GET /api/admin/students
-- GET /api/admin/enrollments
-- GET /api/admin/certificates
-- POST /api/admin/certificates/reissue/:id
-- GET /api/admin/analytics
-- POST /api/admin/seed-courses
-- POST /api/admin/init
-
-## Credentials
-- Admin: admin@bikertechie.com / System55@@
+## Next Tasks
+1. Add email notifications for enrollment/certificate
+2. Implement course ratings and reviews
+3. Add quiz/assessment feature per lesson
+4. Create instructor role for course creation

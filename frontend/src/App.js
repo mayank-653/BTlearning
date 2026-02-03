@@ -15,6 +15,7 @@ import CertificateVerify from "./pages/CertificateVerify";
 import AdminLogin from "./pages/AdminLogin";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminCourses from "./pages/AdminCourses";
+import AdminCourseEditor from "./pages/AdminCourseEditor";
 import AdminCoupons from "./pages/AdminCoupons";
 import AdminStudents from "./pages/AdminStudents";
 import AdminCertificates from "./pages/AdminCertificates";

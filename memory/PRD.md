@@ -4,13 +4,14 @@
 Build a complete online course platform named BT Academy with a modern, responsive, and user-friendly interface. The platform supports Admin and Student roles with course management, Razorpay payments, progress tracking, and certificate generation.
 
 ## User Personas
-1. **Admin** - Manages courses, students, enrollments, and certificates
+1. **Admin** - Manages courses, coupons, students, enrollments, and certificates
 2. **Student** - Browses courses, enrolls via payment, learns, tracks progress, earns certificates
 
 ## Core Requirements (Static)
 - Secure authentication (JWT + Google OAuth)
 - Course CRUD with video lessons (upload + embed)
 - Razorpay payment integration
+- Discount coupon system
 - Progress tracking per enrollment
 - Certificate generation with unique IDs (e.g., BT-2026-AI-000123)
 - Certificate verification system
@@ -18,13 +19,15 @@ Build a complete online course platform named BT Academy with a modern, responsi
 - Responsive design
 
 ## What's Been Implemented ✅
-**Date: January 28, 2026**
+**Date: February 3, 2026**
 
 ### Backend (FastAPI)
 - User authentication (register, login, JWT tokens, Google OAuth via Emergent Auth)
-- Course CRUD APIs with lessons
-- Enrollment management
-- Payment order creation and verification (Razorpay LIVE keys configured)
+- Course CRUD APIs with lessons (add, edit, delete lessons)
+- **Coupon system**: Create, edit, delete coupons with percentage/fixed discounts, validity dates, usage limits
+- Coupon validation endpoint
+- Enrollment management with coupon support
+- Payment order creation with discount calculation (Razorpay LIVE keys configured)
 - Progress tracking API
 - Certificate generation with unique numbers
 - Admin analytics API
@@ -34,20 +37,37 @@ Build a complete online course platform named BT Academy with a modern, responsi
 - Landing page with hero, features, course preview, CTA
 - Student authentication (Login/Signup with JWT + Google OAuth)
 - Course catalog with search and category filters
-- Course detail page with curriculum accordion
+- Course detail page with:
+  - Curriculum accordion
+  - **Coupon input field** with live discount preview
+  - Discounted price display
 - Course learning page with video player (ReactPlayer)
 - Student dashboard with progress stats
 - Certificate view and download
 - Certificate verification page
-- Admin portal:
+- **Admin portal:**
   - Admin login page
   - Admin dashboard with analytics charts
   - Course management (CRUD)
+  - **Course content editor** - Full lesson management:
+    - Edit course details (title, description, price, image, category, difficulty)
+    - Add/Edit/Delete lessons
+    - Support for embedded videos (YouTube, Vimeo) and direct URLs
+    - Lesson duration tracking
+    - Live course preview
+  - **Coupon management** - Full CRUD:
+    - Create coupons with percentage or fixed discount
+    - Set min purchase, max discount cap
+    - Set validity dates (valid from/until)
+    - Set usage limits
+    - Apply to specific courses or all courses
+    - Toggle active/inactive status
+    - Track usage count
   - Student management
   - Certificate management (view, verify, reissue)
 
 ### Pre-Added Courses (10)
-1. Generative AI Fundamentals - ₹4,999
+1. Generative AI Fundamentals - ₹4,999 (was ₹4,500 - price updated)
 2. Digital Marketing Certification - ₹3,999
 3. Basic Computer Course A to Z - ₹1,999
 4. Data Analyst Professional - ₹5,999
@@ -58,9 +78,19 @@ Build a complete online course platform named BT Academy with a modern, responsi
 9. AWS Certifications - ₹5,999
 10. Microsoft Certifications - ₹5,499
 
+### Sample Coupon
+- **SAVE30** - 30% discount, No expiry, Active
+
 ## Credentials
 - **Admin Login**: admin@bikertechie.com / System55@@
 - **Razorpay**: LIVE keys configured
+
+## Tech Stack
+- **Frontend**: React 19, Tailwind CSS, Shadcn UI, Framer Motion, ReactPlayer
+- **Backend**: FastAPI, Motor (MongoDB async), Razorpay SDK
+- **Database**: MongoDB
+- **Auth**: JWT + Emergent Google OAuth
+- **Payment**: Razorpay (LIVE)
 
 ## Prioritized Backlog
 
@@ -68,15 +98,18 @@ Build a complete online course platform named BT Academy with a modern, responsi
 - [x] User authentication
 - [x] Course display
 - [x] Razorpay payment integration
+- [x] Discount coupon system
 - [x] Enrollment system
 - [x] Progress tracking
 - [x] Certificate generation
+- [x] Course content management (add/edit/delete lessons)
 
 ### P1 (High Priority) - Remaining
 - [ ] Email notifications (enrollment confirmation, certificate issued)
 - [ ] Password reset via email
 - [ ] Course ratings and reviews
 - [ ] Student profile editing
+- [ ] Bulk coupon generation
 
 ### P2 (Nice to Have)
 - [ ] Course completion reminders
@@ -85,13 +118,6 @@ Build a complete online course platform named BT Academy with a modern, responsi
 - [ ] Instructor dashboard
 - [ ] Course bundles/discounts
 - [ ] Referral system
-
-## Tech Stack
-- **Frontend**: React 19, Tailwind CSS, Shadcn UI, Framer Motion, ReactPlayer
-- **Backend**: FastAPI, Motor (MongoDB async), Razorpay SDK
-- **Database**: MongoDB
-- **Auth**: JWT + Emergent Google OAuth
-- **Payment**: Razorpay (LIVE)
 
 ## Next Tasks
 1. Add email notifications for enrollment/certificate

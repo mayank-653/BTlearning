@@ -14,7 +14,9 @@ import {
   Search,
   RefreshCw,
   CheckCircle,
-  Copy
+  Copy,
+  Tag,
+  Palette
 } from "lucide-react";
 import {
   Table,

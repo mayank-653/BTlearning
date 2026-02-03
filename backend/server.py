@@ -989,6 +989,89 @@ async def verify_certificate(certificate_number: str):
         raise HTTPException(status_code=404, detail="Certificate not found")
     return {"valid": True, "certificate": certificate}
 
+# Certificate Template Settings
+@api_router.get("/certificate-template")
+async def get_certificate_template():
+    """Get current certificate template settings"""
+    template = await db.certificate_template.find_one({"template_id": "default"}, {"_id": 0})
+    if not template:
+        # Return default template
+        template = {
+            "template_id": "default",
+            "academy_name": "BT Academy",
+            "logo_url": "",
+            "background_color": "#F8FAFC",
+            "background_image_url": "",
+            "primary_color": "#0F52BA",
+            "secondary_color": "#00A896",
+            "text_color": "#0F172A",
+            "accent_color": "#F59E0B",
+            "title_text": "Certificate of Completion",
+            "subtitle_text": "This is to certify that",
+            "description_text": "has successfully completed all the requirements and demonstrated proficiency in",
+            "signature_image_url": "",
+            "signature_name": "BT Academy",
+            "signature_title": "Director of Education",
+            "seal_image_url": "",
+            "show_seal": True,
+            "font_family": "Outfit",
+            "border_style": "solid",
+            "border_color": "#0F52BA"
+        }
+    return template
+
+@api_router.put("/admin/certificate-template")
+async def update_certificate_template(template: CertificateTemplateUpdate, admin: dict = Depends(get_admin_user)):
+    """Update certificate template settings"""
+    update_data = {k: v for k, v in template.model_dump().items() if v is not None}
+    
+    if not update_data:
+        raise HTTPException(status_code=400, detail="No data to update")
+    
+    # Check if template exists
+    existing = await db.certificate_template.find_one({"template_id": "default"})
+    
+    if existing:
+        await db.certificate_template.update_one(
+            {"template_id": "default"},
+            {"$set": update_data}
+        )
+    else:
+        # Create default template with updates
+        default_template = {
+            "template_id": "default",
+            "academy_name": "BT Academy",
+            "logo_url": "",
+            "background_color": "#F8FAFC",
+            "background_image_url": "",
+            "primary_color": "#0F52BA",
+            "secondary_color": "#00A896",
+            "text_color": "#0F172A",
+            "accent_color": "#F59E0B",
+            "title_text": "Certificate of Completion",
+            "subtitle_text": "This is to certify that",
+            "description_text": "has successfully completed all the requirements and demonstrated proficiency in",
+            "signature_image_url": "",
+            "signature_name": "BT Academy",
+            "signature_title": "Director of Education",
+            "seal_image_url": "",
+            "show_seal": True,
+            "font_family": "Outfit",
+            "border_style": "solid",
+            "border_color": "#0F52BA",
+            **update_data
+        }
+        await db.certificate_template.insert_one(default_template)
+    
+    updated = await db.certificate_template.find_one({"template_id": "default"}, {"_id": 0})
+    return updated
+
+@api_router.post("/admin/certificate-template/reset")
+async def reset_certificate_template(admin: dict = Depends(get_admin_user)):
+    """Reset certificate template to default"""
+    await db.certificate_template.delete_one({"template_id": "default"})
+    return {"message": "Certificate template reset to default"}
+
 # ===================== COUPON ADMIN ROUTES =====================
 
 @api_router.get("/admin/coupons")

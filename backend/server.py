@@ -612,6 +612,38 @@ async def add_lesson(course_id: str, lesson: LessonCreate, admin: dict = Depends
     
     return lesson_doc
 
+@api_router.put("/admin/courses/{course_id}/lessons/{lesson_id}")
+async def update_lesson(course_id: str, lesson_id: str, lesson: LessonCreate, admin: dict = Depends(get_admin_user)):
+    course = await db.courses.find_one({"course_id": course_id}, {"_id": 0})
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+    
+    # Find and update the lesson
+    lessons = course.get("lessons", [])
+    lesson_found = False
+    for i, l in enumerate(lessons):
+        if l["lesson_id"] == lesson_id:
+            lessons[i] = {
+                **l,
+                "title": lesson.title,
+                "description": lesson.description,
+                "video_type": lesson.video_type,
+                "video_url": lesson.video_url,
+                "duration_minutes": lesson.duration_minutes
+            }
+            lesson_found = True
+            break
+    
+    if not lesson_found:
+        raise HTTPException(status_code=404, detail="Lesson not found")
+    
+    await db.courses.update_one(
+        {"course_id": course_id},
+        {"$set": {"lessons": lessons}}
+    )
+    
+    return {"message": "Lesson updated", "lesson": lessons[i]}
+
 @api_router.delete("/admin/courses/{course_id}/lessons/{lesson_id}")
 async def delete_lesson(course_id: str, lesson_id: str, admin: dict = Depends(get_admin_user)):
     result = await db.courses.update_one(

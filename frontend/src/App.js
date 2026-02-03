@@ -19,6 +19,7 @@ import AdminCourseEditor from "./pages/AdminCourseEditor";
 import AdminCoupons from "./pages/AdminCoupons";
 import AdminStudents from "./pages/AdminStudents";
 import AdminCertificates from "./pages/AdminCertificates";
+import AdminCertificateDesigner from "./pages/AdminCertificateDesigner";
 import AuthCallback from "./pages/AuthCallback";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;

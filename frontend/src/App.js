@@ -170,6 +170,11 @@ function AppRouter() {
           <AdminCertificates auth={auth} />
         </ProtectedRoute>
       } />
+      <Route path="/admin/certificate-designer" element={
+        <ProtectedRoute auth={auth} adminOnly={true}>
+          <AdminCertificateDesigner auth={auth} />
+        </ProtectedRoute>
+      } />
     </Routes>
   );
 }

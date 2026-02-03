@@ -461,6 +461,15 @@ export default function AdminCourses({ auth }) {
                         <Button 
                           variant="ghost" 
                           size="sm"
+                          onClick={() => navigate(`/admin/courses/${course.course_id}/edit`)}
+                          className="text-[#0F52BA]"
+                          data-testid={`edit-content-${course.course_id}`}
+                        >
+                          <BookOpen className="h-4 w-4" />
+                        </Button>
+                        <Button 
+                          variant="ghost" 
+                          size="sm"
                           onClick={() => handleEdit(course)}
                           data-testid={`edit-course-${course.course_id}`}
                         >

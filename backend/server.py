@@ -181,6 +181,28 @@ class CouponValidate(BaseModel):
     code: str
     course_id: str
 
+# Certificate Template Model
+class CertificateTemplateUpdate(BaseModel):
+    academy_name: Optional[str] = None
+    logo_url: Optional[str] = None
+    background_color: Optional[str] = None
+    background_image_url: Optional[str] = None
+    primary_color: Optional[str] = None
+    secondary_color: Optional[str] = None
+    text_color: Optional[str] = None
+    accent_color: Optional[str] = None
+    title_text: Optional[str] = None
+    subtitle_text: Optional[str] = None
+    description_text: Optional[str] = None
+    signature_image_url: Optional[str] = None
+    signature_name: Optional[str] = None
+    signature_title: Optional[str] = None
+    seal_image_url: Optional[str] = None
+    show_seal: Optional[bool] = None
+    font_family: Optional[str] = None
+    border_style: Optional[str] = None
+    border_color: Optional[str] = None
+
 class CertificateResponse(BaseModel):
     certificate_id: str
     certificate_number: str
